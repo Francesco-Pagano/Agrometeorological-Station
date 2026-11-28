@@ -15,20 +15,25 @@ bool modemPoweredUp = false;
 unsigned long lastModemHardResetMillis = 0;
 int8_t lastKnownCsq = -1;
 
-void wakeModemDTR() {
+void wakeModemDTR()
+{
   pinMode(MODEM_DTR_PIN, OUTPUT);
   digitalWrite(MODEM_DTR_PIN, LOW);
   delay(120);
 }
 
-void sleepModemDTR() {
+void sleepModemDTR()
+{
   digitalWrite(MODEM_DTR_PIN, HIGH);
 }
 
-bool waitModemReadyAT(int maxTries = 25) {
-  for (int i = 0; i < maxTries; i++) {
+bool waitModemReadyAT(int maxTries = 25)
+{
+  for (int i = 0; i < maxTries; i++)
+  {
     esp_task_wdt_reset();
-    if (modem.testAT(500)) {
+    if (modem.testAT(500))
+    {
       modem.sendAT("E0");
       modem.waitResponse(1000);
       modem.sendAT("+CTZU=0");
@@ -47,17 +52,22 @@ bool waitModemReadyAT(int maxTries = 25) {
   return false;
 }
 
-bool wakeModemAndVerifyAT() {
+bool wakeModemAndVerifyAT()
+{
   wakeModemDTR();
-  if (!modemPoweredUp) return false;
+  if (!modemPoweredUp)
+    return false;
 
   Serial1.print("\r\n");
   delay(30);
-  while (Serial1.available()) Serial1.read();
+  while (Serial1.available())
+    Serial1.read();
 
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 5; i++)
+  {
     esp_task_wdt_reset();
-    if (modem.testAT(400)) {
+    if (modem.testAT(400))
+    {
       return true;
     }
     delay(100);
@@ -67,12 +77,14 @@ bool wakeModemAndVerifyAT() {
   return false;
 }
 
-bool powerOnModemHardware() {
+bool powerOnModemHardware()
+{
   LOG_PRINTLN("[4G] Avvio hardware modem A7670E...");
   Serial1.begin(115200, SERIAL_8N1, MODEM_RX_PIN, MODEM_TX_PIN);
   wakeModemDTR();
 
-  if (modem.testAT(400)) {
+  if (modem.testAT(400))
+  {
     LOG_PRINTLN("[4G] Modem già attivo: eseguo riavvio pulito via AT+CRESET...");
     modem.sendAT("+CRESET");
     modem.waitResponse(3000);
@@ -100,17 +112,23 @@ bool powerOnModemHardware() {
   return waitModemReadyAT(25);
 }
 
-bool ensureCellularConnected() {
-  if (!wakeModemAndVerifyAT()) {
-    if (!powerOnModemHardware()) return false;
+bool ensureCellularConnected()
+{
+  if (!wakeModemAndVerifyAT())
+  {
+    if (!powerOnModemHardware())
+      return false;
     wakeModemDTR();
   }
 
-  while (Serial1.available()) Serial1.read();
+  while (Serial1.available())
+    Serial1.read();
   esp_task_wdt_reset();
 
-  if (!modem.isNetworkConnected()) {
-    if (!modem.waitForNetwork(20000L)) {
+  if (!modem.isNetworkConnected())
+  {
+    if (!modem.waitForNetwork(20000L))
+    {
       LOG_PRINTLN("[4G] Rete Iliad assente.");
       sleepModemDTR();
       return false;
@@ -118,8 +136,10 @@ bool ensureCellularConnected() {
   }
 
   esp_task_wdt_reset();
-  if (!modem.isGprsConnected()) {
-    if (!modem.gprsConnect(CELL_APN, CELL_USER, CELL_PASS)) {
+  if (!modem.isGprsConnected())
+  {
+    if (!modem.gprsConnect(CELL_APN, CELL_USER, CELL_PASS))
+    {
       LOG_PRINTLN("[4G] Errore APN.");
       sleepModemDTR();
       return false;
@@ -127,21 +147,27 @@ bool ensureCellularConnected() {
   }
 
   int16_t csq = modem.getSignalQuality();
-  if (csq >= 0 && csq <= 31) {
+  if (csq >= 0 && csq <= 31)
+  {
     lastKnownCsq = (int8_t)csq;
   }
 
   delay(150);
-  while (Serial1.available()) Serial1.read();
+  while (Serial1.available())
+    Serial1.read();
   return true;
 }
 
-void recoverModemConnection(uint8_t consecutiveFailures) {
+void recoverModemConnection(uint8_t consecutiveFailures)
+{
   esp_task_wdt_reset();
-  if (!modemPoweredUp) return;
+  if (!modemPoweredUp)
+    return;
 
-  if (!wakeModemAndVerifyAT()) {
-    if (lastModemHardResetMillis == 0 || (millis() - lastModemHardResetMillis >= MODEM_HARD_RESET_COOLDOWN_MS)) {
+  if (!wakeModemAndVerifyAT())
+  {
+    if (lastModemHardResetMillis == 0 || (millis() - lastModemHardResetMillis >= MODEM_HARD_RESET_COOLDOWN_MS))
+    {
       lastModemHardResetMillis = millis();
       powerOnModemHardware();
     }
@@ -149,7 +175,8 @@ void recoverModemConnection(uint8_t consecutiveFailures) {
   }
 
   if (consecutiveFailures >= 6 &&
-      (lastModemHardResetMillis == 0 || (millis() - lastModemHardResetMillis >= MODEM_HARD_RESET_COOLDOWN_MS))) {
+      (lastModemHardResetMillis == 0 || (millis() - lastModemHardResetMillis >= MODEM_HARD_RESET_COOLDOWN_MS)))
+  {
     LOG_PRINTLN("[4G] Reboot pulito modem via AT+CRESET (cooldown 3h rispettato)...");
     lastModemHardResetMillis = millis();
     modem.gprsDisconnect();
@@ -160,7 +187,9 @@ void recoverModemConnection(uint8_t consecutiveFailures) {
     delay(5000);
     waitModemReadyAT(25);
     return;
-  } else if ((consecutiveFailures % 3) == 0) {
+  }
+  else if ((consecutiveFailures % 3) == 0)
+  {
     LOG_PRINTLN("[4G] Riavvio stack radio (CFUN=0/1) per rinnovo PDP e flush DNS...");
     modem.gprsDisconnect();
     modem.sendAT("+CFUN=0");
@@ -174,8 +203,10 @@ void recoverModemConnection(uint8_t consecutiveFailures) {
   sleepModemDTR();
 }
 
-uint32_t getEpochFromModem() {
-  if (!ensureCellularConnected()) return 0;
+uint32_t getEpochFromModem()
+{
+  if (!ensureCellularConnected())
+    return 0;
 
   int year = 0, month = 0, day = 0, hour = 0, min = 0, sec = 0;
   float tz = 0;
@@ -187,18 +218,20 @@ uint32_t getEpochFromModem() {
   bool ok = modem.getNetworkTime(&year, &month, &day, &hour, &min, &sec, &tz);
   sleepModemDTR();
 
-  if (ok && year >= 2025) {
+  if (ok && year >= 2025)
+  {
     struct tm t = {0};
-    t.tm_year  = year - 1900;
-    t.tm_mon   = month - 1;
-    t.tm_mday  = day;
-    t.tm_hour  = hour;
-    t.tm_min   = min;
-    t.tm_sec   = sec;
+    t.tm_year = year - 1900;
+    t.tm_mon = month - 1;
+    t.tm_mday = day;
+    t.tm_hour = hour;
+    t.tm_min = min;
+    t.tm_sec = sec;
     t.tm_isdst = 0;
 
     uint32_t utcEpoch = (uint32_t)mktime(&t);
-    if (utcEpoch >= MIN_VALID_EPOCH && utcEpoch <= MAX_VALID_EPOCH) {
+    if (utcEpoch >= MIN_VALID_EPOCH && utcEpoch <= MAX_VALID_EPOCH)
+    {
       return utcEpoch;
     }
   }

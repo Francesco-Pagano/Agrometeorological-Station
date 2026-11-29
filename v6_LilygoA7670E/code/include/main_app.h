@@ -11,11 +11,11 @@
 #include <esp_task_wdt.h>
 #include <esp_system.h>
 #include <esp_log.h>
+#include <esp_idf_version.h>
 #include "config.h"
 #include "secrets.h"
 #include "storage_sd.h"
 #include "modem_4g.h"
-#include <esp_idf_version.h>
 
 #define RTC_STATE_MAGIC 0xA7670E03UL
 RTC_NOINIT_ATTR uint32_t rtcStateMagic;
@@ -47,6 +47,17 @@ uint16_t mqttPacketId = 1;
 SensorRecord ramRing[RAM_RING_CAPACITY];
 uint8_t ramRingHead = 0;
 uint8_t ramRingCount = 0;
+
+void ensureWifiOffBeforeCellular()
+{
+  if (wifiState == WIFI_STATE_CONNECTING)
+  {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    wifiState = WIFI_STATE_OFF;
+    wifiTimerMillis = millis();
+  }
+}
 
 void incrementNetFailuresSaturated()
 {
@@ -133,6 +144,7 @@ uint32_t getCurrentEpoch()
       }
       if (!clockEverSynced || (millis() - lastClockSyncMillis >= INTERVAL_CLOCK_SYNC_MS))
       {
+        ensureWifiOffBeforeCellular();
         uint32_t cellEpoch = getEpochFromModem();
         if (cellEpoch >= MIN_VALID_EPOCH)
         {
@@ -242,8 +254,6 @@ bool mqttOpenSession(Client &netClient)
   while (netClient.available() < 4)
   {
     esp_task_wdt_reset();
-    if (!netClient.connected() && netClient.available() < 4)
-      return false;
     if (millis() - t0 > 10000UL)
       return false;
     delay(25);
@@ -294,8 +304,6 @@ bool mqttPublishPacketQoS1(Client &netClient, const char *topic, const char *pay
   while (netClient.available() < 4)
   {
     esp_task_wdt_reset();
-    if (!netClient.connected() && netClient.available() < 4)
-      return false;
     if (millis() - t0 > 15000UL)
       return false;
     delay(25);
@@ -560,18 +568,26 @@ bool flushRamRingNetworkBatch()
     }
   }
 
-  if (ramRingCount > 0 && ensureCellularConnected())
+  if (ramRingCount > 0)
   {
-    bool ok = false;
-    if (connectTcpWithShortTimeout(true, wClient))
+    ensureWifiOffBeforeCellular();
+    if (ensureCellularConnected())
     {
-      ok = sendRamRingOverSession(gsmClient);
-    }
-    sleepModemDTR();
-    if (ok)
-    {
-      rtcConsecutiveNetFailures = 0;
-      return true;
+      bool ok = false;
+      if (connectTcpWithShortTimeout(true, wClient))
+      {
+        ok = sendRamRingOverSession(gsmClient);
+      }
+      if (!ok)
+      {
+        modem.gprsDisconnect();
+      }
+      sleepModemDTR();
+      if (ok)
+      {
+        rtcConsecutiveNetFailures = 0;
+        return true;
+      }
     }
   }
 
@@ -967,9 +983,14 @@ void tryFlushNextFromSD()
 
   if (res == FLUSH_NET_FAIL)
   {
+    ensureWifiOffBeforeCellular();
     if (ensureCellularConnected())
     {
       res = flushBatchFromSD(true);
+      if (res == FLUSH_NET_FAIL)
+      {
+        modem.gprsDisconnect();
+      }
       sleepModemDTR();
     }
     else

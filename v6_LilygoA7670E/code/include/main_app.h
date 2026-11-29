@@ -18,7 +18,9 @@
 #include "modem_4g.h"
 
 #define RTC_STATE_MAGIC 0xA7670E03UL
+#define RTC_MODEM_CLEAN_MAGIC 0xC1EA0001UL
 RTC_NOINIT_ATTR uint32_t rtcStateMagic;
+RTC_NOINIT_ATTR uint32_t rtcModemCleanMagic;
 RTC_NOINIT_ATTR uint8_t rtcConsecutiveNetFailures;
 RTC_NOINIT_ATTR uint8_t rtcWdtReboots;
 RTC_NOINIT_ATTR uint8_t rtcLastResetReason;
@@ -269,6 +271,29 @@ bool mqttOpenSession(Client &netClient)
   return true;
 }
 
+void mqttPublishRetainedQoS0(Client &netClient, const char *topic, const char *payload)
+{
+  uint16_t topLen = strlen(topic);
+  uint16_t payLen = strlen(payload);
+  if (topLen + payLen > 240)
+    return;
+
+  int remLen = 2 + topLen + payLen;
+  uint8_t txBuf[260];
+  int p = 0;
+  txBuf[p++] = 0x31; // PUBLISH QoS 0 + RETAIN
+  p += encodeRemainingLength(&txBuf[p], remLen);
+  txBuf[p++] = (uint8_t)(topLen >> 8);
+  txBuf[p++] = (uint8_t)(topLen & 0xFF);
+  memcpy(&txBuf[p], topic, topLen);
+  p += topLen;
+  memcpy(&txBuf[p], payload, payLen);
+  p += payLen;
+
+  netClient.write(txBuf, p);
+  delay(30);
+}
+
 bool mqttPublishPacketQoS1(Client &netClient, const char *topic, const char *payload)
 {
   while (netClient.available())
@@ -341,6 +366,26 @@ bool connectTcpWithShortTimeout(bool useCellular, WiFiClient &wClient)
       delay(1200);
   }
   return false;
+}
+
+void sendDiagOverWifi()
+{
+  WiFiClient wClient;
+  if (connectTcpWithShortTimeout(false, wClient))
+  {
+    if (mqttOpenSession(wClient))
+    {
+      char fullDiag[180];
+      snprintf(fullDiag, sizeof(fullDiag), "%s,rst=%u,netfail=%u",
+               lastModemDiag, (unsigned)rtcLastResetReason, (unsigned)rtcConsecutiveNetFailures);
+      mqttPublishRetainedQoS0(wClient, "lilygo_diag", fullDiag);
+      mqttCloseSession(wClient);
+    }
+    else
+    {
+      wClient.stop();
+    }
+  }
 }
 
 enum FlushResult : uint8_t
@@ -429,6 +474,8 @@ FlushResult flushBatchFromSD(bool useCellular)
   WiFiClient wClient;
   if (!connectTcpWithShortTimeout(useCellular, wClient))
   {
+    if (useCellular)
+      snprintf(lastModemDiag, sizeof(lastModemDiag), "step=TCP_FAIL,csq=%d", (int)lastKnownCsq);
     LOG_PRINTF("[MQTT] Errore connessione TCP (%s) verso %s:%u\n",
                useCellular ? "4G" : "WiFi", MQTT_HOST, MQTT_PORT);
     return FLUSH_NET_FAIL;
@@ -437,10 +484,17 @@ FlushResult flushBatchFromSD(bool useCellular)
   Client &activeClient = useCellular ? (Client &)gsmClient : (Client &)wClient;
   if (!mqttOpenSession(activeClient))
   {
+    if (useCellular)
+      snprintf(lastModemDiag, sizeof(lastModemDiag), "step=MQTT_OPEN_FAIL,csq=%d", (int)lastKnownCsq);
     LOG_PRINTLN("[MQTT] Errore apertura sessione MQTT.");
     activeClient.stop();
     return FLUSH_NET_FAIL;
   }
+
+  char fullDiag[180];
+  snprintf(fullDiag, sizeof(fullDiag), "%s,via=%s,rst=%u",
+           lastModemDiag, useCellular ? "4G" : "WIFI", (unsigned)rtcLastResetReason);
+  mqttPublishRetainedQoS0(activeClient, "lilygo_diag", fullDiag);
 
   uint8_t sentCount = 0;
   FlushResult result = FLUSH_OK;
@@ -484,6 +538,8 @@ FlushResult flushBatchFromSD(bool useCellular)
     }
     else
     {
+      if (useCellular)
+        snprintf(lastModemDiag, sizeof(lastModemDiag), "step=PUBACK_FAIL,csq=%d", (int)lastKnownCsq);
       LOG_PRINTLN("[MQTT] Errore PUBACK.");
       result = (sentCount > 0) ? FLUSH_OK : FLUSH_NET_FAIL;
       break;
@@ -917,6 +973,7 @@ void manageHotspotWifi(unsigned long now)
       otaRunning = true;
       wifiState = WIFI_STATE_CONNECTED;
       syncTimeViaNTP();
+      sendDiagOverWifi();
     }
     else if (now - wifiTimerMillis >= WIFI_CONNECT_TIMEOUT_MS)
     {
@@ -1235,14 +1292,25 @@ void setup_main()
 
   Serial2.begin(9600, SERIAL_8N1, RS485_RX_PIN, RS485_TX_PIN);
 
+  bool forceColdClean = false;
+  if (rtcModemCleanMagic != RTC_MODEM_CLEAN_MAGIC)
+  {
+    rtcModemCleanMagic = RTC_MODEM_CLEAN_MAGIC;
+    modemPowerCycleRail();
+    forceColdClean = true;
+  }
+
   initStorageSD();
-  powerOnModemHardware();
+  bool modemOk = powerOnModemHardware(forceColdClean);
   configCC1101Main();
 
-  uint32_t bootEpoch = getEpochFromModem();
-  if (bootEpoch >= MIN_VALID_EPOCH)
+  if (modemOk)
   {
-    setSystemEpoch(bootEpoch);
+    uint32_t bootEpoch = getEpochFromModem();
+    if (bootEpoch >= MIN_VALID_EPOCH)
+    {
+      setSystemEpoch(bootEpoch);
+    }
   }
 
   ArduinoOTA.setHostname(OTA_HOSTNAME);

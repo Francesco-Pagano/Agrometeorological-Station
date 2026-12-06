@@ -1,0 +1,6 @@
+.pio
+.vscode
+
+ota
+include/secrets.h
+rename_firmware.py

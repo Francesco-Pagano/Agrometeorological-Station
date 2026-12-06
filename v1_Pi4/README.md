@@ -15,4 +15,4 @@ This was later followed by the design of a professional Shield.
 - `img/`: Photographic documentation of the prototype and the final PCB.
 - `Schematic_ShieldPi4_WS.pdf`: Complete electrical schematic of the system.
 
-[⬅️ Back to Home](../README.md)
+[Back to Home](../README.md)

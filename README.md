@@ -13,10 +13,14 @@ This project documents the evolution of the system, showing the transition from 
 
 ## Data Visualization
 All versions of this station send telemetry data to a server.
-I developed an interactive dashboard on **ThingsBoard** for real-time monitoring of environmental and agricultural parameters.
+I developed an interactive dashboard on **ThingsBoard** and **Grafana** for real-time monitoring of environmental and agricultural parameters.
 
 <p align="center">
   <img src="images/Dashboard_Thingsboard.jpg" width="800" alt="ThingsBoard Dashboard">
+</p>
+
+<p align="center">
+  <img src="images/Dashboard_Grafana.png" width="800" alt="Grafana Dashboard">
 </p>
 
 ---
@@ -90,6 +94,24 @@ This "all-in-one" approach drastically reduces production costs, power consumpti
 
 ---
 
+### [Version 6: Cellular 4G LTE, Multi-Sensor Station (LilyGO T-A7670E)](v6_LilygoA7670E/)
+A fully autonomous cellular weather and agrometeorological station built around the **LilyGO T-A7670E** board (ESP32 + SIMCom A7670E 4G LTE modem).<br>
+The system combines wireless 868.3 MHz weather reception via a **CC1101** transceiver (WS3500 protocol) with wired industrial **RS485 Modbus** sensors for leaf wetness and soil moisture/temperature.<br>
+To prevent ground loops caused by the in-ground soil probe, the RS485 bus uses a galvanically isolated transceiver paired with an isolated **B0505S-1W** DC-DC converter.<br>
+Telemetry is aggregated into 10-minute slots, logged locally to a **MicroSD** card (both as a binary FIFO queue and a CSV backup), and transmitted via **MQTT** (QoS 1) over 4G cellular or local Wi-Fi hotspot, featuring exponential backoff, hardware watchdog supervision, and Wi-Fi **ArduinoOTA** updates.
+
+* **Firmware Code:** [C++ sketches](v6_LilygoA7670E/code/)
+* **Hardware Design:** [PDF Schematic](v6_LilygoA7670E/Schematic_v6_LilygoA7670E.pdf)
+
+<p align="center">
+  <img src="v6_LilygoA7670E/img/Schematic_v6_LilygoA7670E.png" height="350" alt="V6 LilyGO T-A7670E Schematic">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+    <img src="v6_LilygoA7670E/img/v6_LilygoA7670E.jpg" height="350" alt="V6 LilyGO T-A7670E">
+  <br><i>Left: Schematic. Right: Final enclosure</i>
+</p>
+
+---
+
 ### [Version 7 Extra: Bresser 7-in-1 Wireless Gateway (ESP32-S3 + RFM95W)](v7_extra_ESP32-S3-RFM95W/)
 An extra iteration designed as a standalone wireless gateway for **Bresser 7-in-1** weather stations.<br>
 Built around an **ESP32-S3** and an **RFM95W (SX1276)** transceiver operating in FSK mode at 868.3 MHz, this firmware receives and decodes raw radio packets, aggregates meteorological measurements over time, and reliably forwards them to the server via **MQTT** (QoS 1).<br>
@@ -100,7 +122,7 @@ To ensure zero data loss during network outages, it implements a segmented persi
 
 <p align="center">
   <img src="v7_extra_ESP32-S3-RFM95W/img/Schematic_v7_extra_ESP32-S3-RFM95W.png" height="350" alt="V7 Extra Schematic">
-  <br><i>Schematic of the ESP32-S3 + RFM95W</i>
+  <br><i>Schematic</i>
 </p>
 
 ## Author

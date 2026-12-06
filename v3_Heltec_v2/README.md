@@ -13,4 +13,4 @@ The third version transforms the station into a fully autonomous and long-range 
 - `EasyEDA_Files/`: Custom design for the Heltec module.
 - `img/`: Power system diagrams and photos of the final setup.
 
-[⬅️ Back to Home](../README.md)
+[Back to Home](../README.md)

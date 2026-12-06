@@ -12,4 +12,4 @@ This version (currently under development) represents the maturation of the proj
 - `img/`: 3D render of the final "AuroProject" design.
 - `Schematic_ESP8266_WS.pdf`: Electrical schematic currently under review.
 
-[⬅️ Back to Home](../README.md)
+[Back to Home](../README.md)

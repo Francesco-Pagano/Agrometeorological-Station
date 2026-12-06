@@ -12,4 +12,4 @@ The goal of this version was to reduce power consumption and the physical footpr
 - `EasyEDA_Files/`: PCB design files.
 - `img/`: Photos of the installation.
 
-[⬅️ Back to Home](../README.md)
+[Back to Home](../README.md)
